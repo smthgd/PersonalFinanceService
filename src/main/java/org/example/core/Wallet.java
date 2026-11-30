@@ -247,32 +247,6 @@ public class Wallet {
         }
     }
 
-    public String report() {
-        StringBuilder report = new StringBuilder();
-        report.append("Общий доход: ").append(totalIncome().toPlainString()).append('\n');
-        report.append("Доходы по категориям:\n");
-        for (IncomeCategory category : incomeCategories.values()) {
-            report.append('\t').append(category.name()).append(": ")
-                    .append(category.amount().toPlainString()).append('\n');
-        }
-
-        report.append("Общие расходы: ").append(totalExpenses().toPlainString()).append('\n');
-        report.append("Расходы и бюджеты по категориям:\n");
-        for (OutcomeCategory category : outcomeCategories.values()) {
-            report.append('\t').append(category.name()).append(": ")
-                    .append(category.spent().toPlainString());
-            BigDecimal budget = category.getMonthlyBudget();
-            if (budget == null) {
-                report.append(", бюджет не установлен");
-            } else {
-                report.append(", бюджет: ").append(budget.toPlainString())
-                        .append(", оставшийся лимит: ").append(category.getRemainingBudget().toPlainString());
-            }
-            report.append('\n');
-        }
-        return report.toString();
-    }
-
     private static String categoryName(String name) {
         String trimmed = name.strip();
         if (trimmed.isEmpty()) {

@@ -25,33 +25,37 @@ public final class Console {
     private static final Pattern DECIMAL_AMOUNT =
             Pattern.compile("[+-]?(?:[0-9]+(?:[.,][0-9]*)?|[.,][0-9]+)");
 
+    private static final String COMMANDS = """
+        Доступные команды:
+            help — показать команды и примеры
+            register — создать учётную запись
+            login — войти
+            logout — выйти из учётной записи
+            income-category — создать категорию доходов
+            expense-category — создать категорию расходов
+            rename-income-category — переименовать категорию доходов
+            rename-expense-category — переименовать категорию расходов
+            delete-income-category — удалить категорию доходов без операций
+            delete-expense-category — удалить категорию расходов без операций
+            income — добавить доход
+            expense — добавить расход
+            budget — установить бюджет категории расходов
+            sum-income — подсчитать доходы
+            sum-expenses — подсчитать расходы
+            report — вывести отчёт по кошельку
+            report-file — записать отчёт в новый файл
+            export-csv — выгрузить кошелёк в новый CSV-файл
+            import-csv — загрузить CSV в пустой кошелёк
+            exit — завершить приложение
+        """;
+
     private Console() {
     }
 
     public static void run(Scanner input, PrintStream output, AuthService auth) {
         User currentUser = null;
-        output.println("""
-                Здравствуйте! Доступные команды:
-                    register — создать учётную запись
-                    login — войти
-                    logout — выйти из учётной записи
-                    income-category — создать категорию доходов
-                    expense-category — создать категорию расходов
-                    rename-income-category — переименовать категорию доходов
-                    rename-expense-category — переименовать категорию расходов
-                    delete-income-category — удалить категорию доходов без операций
-                    delete-expense-category — удалить категорию расходов без операций
-                    income — добавить доход
-                    expense — добавить расход
-                    budget — установить бюджет категории расходов
-                    sum-income — подсчитать доходы
-                    sum-expenses — подсчитать расходы
-                    report — вывести отчёт по кошельку
-                    report-file — записать отчёт в новый файл
-                    export-csv — выгрузить кошелёк в новый CSV-файл
-                    import-csv — загрузить CSV в пустой кошелёк
-                    exit — завершить приложение
-                """);
+        output.println("Здравствуйте!");
+        output.print(COMMANDS);
 
         while (input.hasNextLine()) {
             String line = input.nextLine().strip();
@@ -66,6 +70,7 @@ public final class Console {
 
             String action = command[0].toLowerCase(Locale.ROOT);
             switch (action) {
+                case "help" -> printHelp(output);
                 case "exit" -> {
                     if (saveWallets(auth, output)) {
                         return;
@@ -133,7 +138,7 @@ public final class Console {
                     if (currentUser == null) {
                         output.println("Сначала войдите в учётную запись.");
                     } else if (action.equals("report")) {
-                        output.print(currentUser.wallet().report());
+                        output.print(WalletReport.format(currentUser.wallet()));
                     } else {
                         writeReport(currentUser.wallet(), input, output);
                     }
@@ -145,10 +150,21 @@ public final class Console {
                         transferCsv(currentUser, action.equals("import-csv"), input, output);
                     }
                 }
-                default -> output.println("Неизвестная команда.");
+                default -> output.println("Неизвестная команда. Введите help для справки.");
             }
         }
         saveWallets(auth, output);
+    }
+
+    private static void printHelp(PrintStream output) {
+        output.print(COMMANDS);
+        output.print("""
+
+                Вводите команду и каждое запрошенное значение на отдельной строке.
+                Пример расхода: введите expense-category, затем Еда. Далее введите expense, Еда и 350,50.
+                Пример подсчёта: введите sum-expenses, затем Еда и пустую строку.
+                Команды кошелька доступны после входа через login.
+                """);
     }
 
     private static boolean saveWallets(AuthService auth, PrintStream output) {
@@ -203,7 +219,7 @@ public final class Console {
 
         try {
             Path path = Path.of(filename);
-            Files.writeString(path, wallet.report(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+            Files.writeString(path, WalletReport.format(wallet), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
             output.println("Отчёт записан в " + path + ".");
         } catch (InvalidPathException e) {
             output.println("Некорректный путь к файлу.");
