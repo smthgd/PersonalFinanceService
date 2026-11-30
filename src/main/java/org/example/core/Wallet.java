@@ -18,6 +18,8 @@ import static org.example.core.WalletFileFormat.requireLine;
 import static org.example.core.WalletFileFormat.writeLine;
 
 public class Wallet {
+    private static final BigDecimal BUDGET_WARNING_FRACTION = new BigDecimal("0.80");
+
     private BigDecimal income;
     private BigDecimal outcome;
     private final List<Transaction> transactions = new ArrayList<>();
@@ -156,6 +158,17 @@ public class Wallet {
             return BigDecimal.ZERO;
         }
         return category.getRemainingBudget().negate().max(BigDecimal.ZERO);
+    }
+
+    public boolean hasReachedBudgetWarningThreshold(String name) {
+        OutcomeCategory category = findCategory(outcomeCategories, name);
+        BigDecimal budget = category.getMonthlyBudget();
+        return budget != null && budget.signum() > 0
+                && category.spent().compareTo(budget.multiply(BUDGET_WARNING_FRACTION)) >= 0;
+    }
+
+    public BigDecimal balance() {
+        return totalIncome().subtract(totalExpenses());
     }
 
     public BigDecimal totalIncome() {

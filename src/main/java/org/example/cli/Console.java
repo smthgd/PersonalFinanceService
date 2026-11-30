@@ -256,6 +256,7 @@ public final class Console {
             return;
         }
         try {
+            boolean thresholdAlreadyReached = false;
             switch (command) {
                 case "income-category" -> wallet.createIncomeCategory(name);
                 case "expense-category" -> wallet.createExpenseCategory(name);
@@ -286,27 +287,40 @@ public final class Console {
                     BigDecimal amount = new BigDecimal(value.replace(',', '.'));
                     switch (command) {
                         case "income" -> wallet.addIncome(name, amount);
-                        case "expense" -> wallet.addExpense(name, amount);
+                        case "expense" -> {
+                            thresholdAlreadyReached = wallet.hasReachedBudgetWarningThreshold(name);
+                            wallet.addExpense(name, amount);
+                        }
                         case "budget" -> wallet.setBudget(name, amount);
                     }
                 }
             }
             output.println("Изменения сохранены.");
             if (command.equals("expense") || command.equals("budget")) {
-                BigDecimal overrun = wallet.budgetOverrun(name);
-                if (overrun.signum() > 0) {
-                    output.println("Внимание: бюджет категории «" + name.strip()
-                            + "» превышен на " + overrun.toPlainString() + ".");
-                }
+                printBudgetAlert(wallet, name, thresholdAlreadyReached, output);
             }
-            if (command.equals("expense")) {
-                BigDecimal deficit = wallet.totalExpenses().subtract(wallet.totalIncome());
-                if (deficit.signum() > 0) {
-                    output.println("Внимание: общие расходы превышают доходы на " + deficit.toPlainString() + ".");
+            if (command.equals("income") || command.equals("expense")) {
+                BigDecimal balance = wallet.balance();
+                if (balance.signum() == 0) {
+                    output.println("Внимание: баланс равен нулю. Общие доходы и расходы совпадают.");
+                } else if (command.equals("expense") && balance.signum() < 0) {
+                    output.println("Внимание: общие расходы превышают доходы на "
+                            + balance.negate().toPlainString() + ".");
                 }
             }
         } catch (IllegalArgumentException e) {
             output.println(e.getMessage());
+        }
+    }
+
+    private static void printBudgetAlert(Wallet wallet, String name, boolean thresholdAlreadyReached,
+                                         PrintStream output) {
+        BigDecimal overrun = wallet.budgetOverrun(name);
+        if (overrun.signum() > 0) {
+            output.println("Внимание: бюджет категории «" + name.strip()
+                    + "» превышен на " + overrun.toPlainString() + ".");
+        } else if (!thresholdAlreadyReached && wallet.hasReachedBudgetWarningThreshold(name)) {
+            output.println("Внимание: использовано не менее 80% бюджета категории «" + name.strip() + "».");
         }
     }
 }
