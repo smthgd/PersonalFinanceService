@@ -51,11 +51,11 @@ public final class AuthService {
         }
 
         try (var input = store.open(login)) {
-            user = User.readCredentials(login, input);
+            user = WalletFileFormat.readCredentials(login, input);
             if (!user.matchesPassword(password)) {
                 return Optional.empty();
             }
-            user.wallet().readFrom(input);
+            user.importWallet(WalletFileFormat.readWallet(input));
         } catch (NoSuchFileException e) {
             return Optional.empty();
         } catch (IOException e) {
@@ -75,7 +75,7 @@ public final class AuthService {
         IOException failure = null;
         for (User user : users.values()) {
             try {
-                store.save(user.login(), user::write);
+                store.save(user.login(), output -> WalletFileFormat.write(user, output));
             } catch (IOException e) {
                 if (failure == null) {
                     failure = new IOException("Не удалось сохранить кошельки.");
