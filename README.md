@@ -100,7 +100,13 @@ Maven загрузит JUnit Jupiter и плагины сборки при пе�
 mvn verify
 ```
 
-Команда компилирует проект, запускает тесты, собирает JAR и проверяет стиль основного и тестового Java-кода. Правила Checkstyle находятся в [checkstyle.xml](checkstyle.xml). GitHub Actions запускает ту же команду на JDK 26 при каждом push и pull request.
+Команда компилирует проект, запускает тесты, собирает JAR и проверяет стиль основного и тестового Java-кода. Правила Checkstyle находятся в [checkstyle.xml](checkstyle.xml). [Workflow GitHub Actions](.github/workflows/ci-cd.yml) запускает ту же команду на JDK 26 при каждом push и pull request. Он кэширует зависимости Maven и после успешной проверки публикует JAR как артефакт `personal-finance-service`. Чтобы скачать его, откройте нужный запуск во вкладке **Actions** и выберите артефакт в разделе **Artifacts**.
+
+Распакуйте скачанный архив и запустите приложение с JDK 26.
+
+```sh
+java -cp PersonalFinanceService-1.0-SNAPSHOT.jar org.example.Main
+```
 
 ### Ручная проверка
 

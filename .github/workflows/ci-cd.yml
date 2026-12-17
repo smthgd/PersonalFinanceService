@@ -1,4 +1,4 @@
-name: Java CI
+name: Java CI/CD
 
 on:
   push:
@@ -19,3 +19,9 @@ jobs:
           cache: maven
       - name: Build, test, and check Java style
         run: mvn --batch-mode --no-transfer-progress verify
+      - name: Upload the application JAR
+        uses: actions/upload-artifact@v7
+        with:
+          name: personal-finance-service
+          path: target/PersonalFinanceService-*.jar
+          if-no-files-found: error
