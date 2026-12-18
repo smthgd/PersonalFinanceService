@@ -1,0 +1,6 @@
+**
+!Dockerfile
+!pom.xml
+!checkstyle.xml
+!src/
+!src/**
