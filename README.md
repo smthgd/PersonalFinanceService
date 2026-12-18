@@ -35,6 +35,19 @@ java -cp target/classes org.example.Main
 
 При первом успешном входе пользователя после запуска кошелёк восстанавливается из файла. Во время работы операции и бюджеты хранятся в памяти. Вместе с кошельком сохраняются идентификатор пользователя, логин, соль и хеш пароля.
 
+## Docker
+
+Соберите образ локально и запустите консоль с именованным томом.
+
+```sh
+docker build -t personal-finance-service:local .
+docker run --rm -it --mount type=volume,source=personal-finance-data,target=/data personal-finance-service:local
+```
+
+Команда `exit` сохраняет кошельки в `/data/.finance-data`. Чтобы восстановить их после пересоздания контейнера, подключите тот же том.
+
+В pull request GitHub Actions проверяет Docker-сборку. При push в `main` джоба `publish-image` после `verify` собирает образ для Linux на `amd64` и `arm64` и отправляет его в GHCR. Для аутентификации она использует встроенный `GITHUB_TOKEN` с правом `packages: write`. Действие `docker/metadata-action` генерирует тег `sha-<короткий SHA коммита>`. Действие `docker/build-push-action` собирает и публикует образ под этим тегом.
+
 ## Как пользоваться
 
 1. Введите `register`, затем логин и пароль, каждый на отдельной строке.
