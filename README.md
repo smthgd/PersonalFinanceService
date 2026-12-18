@@ -48,6 +48,16 @@ docker run --rm -it --mount type=volume,source=personal-finance-data,target=/dat
 
 В pull request GitHub Actions проверяет Docker-сборку. При push в `main` джоба `publish-image` после `verify` собирает образ для Linux на `amd64` и `arm64` и отправляет его в GHCR. Для аутентификации она использует встроенный `GITHUB_TOKEN` с правом `packages: write`. Действие `docker/metadata-action` генерирует тег `sha-<короткий SHA коммита>`. Действие `docker/build-push-action` собирает и публикует образ под этим тегом.
 
+### Запуск образа из GHCR
+
+В примере используется тег `sha-db357ee` из [успешной джобы публикации](https://github.com/smthgd/PersonalFinanceService/actions/runs/50269663077/job/155048686123). Другие теги доступны на [странице пакета GHCR](https://github.com/users/smthgd/packages/container/package/personalfinanceservice).
+
+```sh
+image=ghcr.io/smthgd/personalfinanceservice:sha-db357ee
+docker pull "$image"
+docker run --rm -it --mount type=volume,source=personal-finance-data,target=/data "$image"
+```
+
 ## Как пользоваться
 
 1. Введите `register`, затем логин и пароль, каждый на отдельной строке.
