@@ -33,8 +33,101 @@ jobs:
           path: target/PersonalFinanceService-*.jar
           if-no-files-found: error
 
+  sast:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Scan Java sources with Semgrep
+        shell: bash
+        run: |
+          mkdir -p target/security
+          raw="$(mktemp)"
+          trap 'rm -f "$raw"' EXIT
+          status=0
+          docker run --rm --volume "$PWD:/src:ro" --workdir /src semgrep/semgrep:1.190.0 \
+            semgrep scan --config p/java --metrics off --disable-version-check --strict --error \
+            --json src/main/java > "$raw" 2>/dev/null || status=$?
+          if [[ -s "$raw" ]]; then
+            jq '{findings: [.results[] | {rule: .check_id, file: .path, line: .start.line, severity: .extra.severity}],
+                 scanner_errors: (.errors | length)}' "$raw" > target/security/semgrep.json
+          fi
+          echo "Semgrep exit code: $status"
+          exit "$status"
+      - name: Upload SAST report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sast-semgrep
+          path: target/security/semgrep.json
+          if-no-files-found: warn
+
+  sca:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '26'
+          cache: maven
+      - name: Generate the Maven SBOM
+        run: |
+          mvn --batch-mode --no-transfer-progress org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom \
+            -DincludeTestScope=true -DoutputFormat=json
+      - name: Scan the dependency graph with Trivy
+        run: |
+          mkdir -p target/security
+          docker run --rm --volume "$PWD/target:/scan" ghcr.io/aquasecurity/trivy:0.74.0 \
+            sbom --format json --output /scan/security/trivy.json \
+            --severity HIGH,CRITICAL --exit-code 1 /scan/bom.json
+      - name: Upload SCA reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sca-trivy
+          path: |
+            target/bom.json
+            target/security/trivy.json
+          if-no-files-found: warn
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Scan Git history with Gitleaks
+        shell: bash
+        run: |
+          mkdir -p target/security
+          raw_dir="$(mktemp -d)"
+          trap 'rm -rf "$raw_dir"' EXIT
+          status=0
+          docker run --rm --volume "$PWD:/repo:ro" --volume "$raw_dir:/output" \
+            ghcr.io/gitleaks/gitleaks:v8.30.0 \
+            git --log-opts="HEAD" --redact=100 --no-banner --report-format json \
+            --report-path /output/gitleaks.json /repo >/dev/null 2>&1 || status=$?
+          if [[ -s "$raw_dir/gitleaks.json" ]]; then
+            jq '[.[] | {rule: .RuleID, file: .File, line: .StartLine, commit: .Commit}]' \
+              "$raw_dir/gitleaks.json" > target/security/gitleaks.json
+          fi
+          echo "Gitleaks exit code: $status"
+          exit "$status"
+      - name: Upload secret scan report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: secrets-gitleaks
+          path: target/security/gitleaks.json
+          if-no-files-found: warn
+
   build-image:
-    needs: verify
+    needs: [verify, sast, sca, secret-scan]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
