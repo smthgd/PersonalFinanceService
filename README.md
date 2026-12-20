@@ -48,6 +48,22 @@ docker run --rm -it --mount type=volume,source=personal-finance-data,target=/dat
 
 В pull request GitHub Actions проверяет Docker-сборку. При push в `main` джоба `publish-image` после `verify` собирает образ для Linux на `amd64` и `arm64` и отправляет его в GHCR. Для аутентификации она использует встроенный `GITHUB_TOKEN` с правом `packages: write`. Действие `docker/metadata-action` генерирует тег `sha-<короткий SHA коммита>`. Действие `docker/build-push-action` собирает и публикует образ под этим тегом.
 
+### Режим проверки состояния через HTTP
+
+Образ, собранный из текущих исходников, поддерживает аргумент `serve`. С ним контейнер работает в фоновом режиме и отвечает на `GET /health` на порту 8080. Пример привязывает порт только к локальному интерфейсу хоста.
+
+```sh
+docker run -d --name personal-finance --publish 127.0.0.1:8080:8080 \
+  --mount type=volume,source=personal-finance-data,target=/data personal-finance-service:local serve
+curl --fail http://127.0.0.1:8080/health
+```
+
+Команда `curl` возвращает `{"status":"UP"}`. Для работы с кошельком откройте консоль в запущенном контейнере.
+
+```sh
+docker exec -it personal-finance java -cp /opt/app/application.jar org.example.Main
+```
+
 ### Запуск образа из GHCR
 
 В примере используется тег `sha-db357ee` из [успешной джобы публикации](https://github.com/smthgd/PersonalFinanceService/actions/runs/50269663077/job/155048686123). Другие теги доступны на [странице пакета GHCR](https://github.com/users/smthgd/packages/container/package/personalfinanceservice).

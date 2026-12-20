@@ -9,4 +9,5 @@ WORKDIR /data
 RUN chown 10001:10001 /data
 COPY --from=build /build/target/PersonalFinanceService-*.jar /opt/app/application.jar
 USER 10001:10001
+EXPOSE 8080
 ENTRYPOINT ["java", "-cp", "/opt/app/application.jar", "org.example.Main"]
