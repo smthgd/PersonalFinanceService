@@ -46,7 +46,7 @@ docker run --rm -it --mount type=volume,source=personal-finance-data,target=/dat
 
 Команда `exit` сохраняет кошельки в `/data/.finance-data`. Чтобы восстановить их после пересоздания контейнера, подключите тот же том.
 
-В pull request GitHub Actions проверяет Docker-сборку. При push в `main` джоба `publish-image` после `verify` собирает образ для Linux на `amd64` и `arm64` и отправляет его в GHCR. Для аутентификации она использует встроенный `GITHUB_TOKEN` с правом `packages: write`. Действие `docker/metadata-action` генерирует тег `sha-<короткий SHA коммита>`. Действие `docker/build-push-action` собирает и публикует образ под этим тегом.
+При push и pull request GitHub Actions собирает образ и проверяет его сквозным тестом. При push в `main` после прохождения этого теста джоба `publish-image` собирает образ для Linux на `amd64` и `arm64` и отправляет его в GHCR. Для аутентификации она использует встроенный `GITHUB_TOKEN` с правом `packages: write`. Действие `docker/metadata-action` генерирует тег `sha-<короткий SHA коммита>`. Действие `docker/build-push-action` собирает и публикует образ под этим тегом.
 
 ### Режим проверки состояния через HTTP
 
@@ -132,6 +132,17 @@ mvn test
 ```
 
 Maven загрузит JUnit Jupiter и плагины сборки при первом запуске. Unit-тесты проверяют расчёты, валидацию и редактирование категорий. Интеграционные тесты охватывают команды CLI, авторизацию, сохранение и восстановление кошельков и перенос через CSV. Для файлов тесты используют временные каталоги. Результаты доступны в `target/surefire-reports`.
+
+### Сквозной тест Docker-образа
+
+Для локального запуска нужны Docker и Python 3.
+
+```sh
+docker build -t personal-finance-service:local .
+python3 scripts/test-container.py personal-finance-service:local
+```
+
+Сценарий проверяет `/health`, регистрацию и вход через CLI, учёт дохода и расхода, предупреждение о превышении бюджета и восстановление кошелька после пересоздания контейнера. Он использует временный Docker-том. В GitHub Actions отчёты доступны в артефактах `maven-test-reports` и `container-e2e-report`.
 
 ### Проверка сборки и стиля
 

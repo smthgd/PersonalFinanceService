@@ -19,6 +19,13 @@ jobs:
           cache: maven
       - name: Build, test, and check Java style
         run: mvn --batch-mode --no-transfer-progress verify
+      - name: Upload Maven test reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: maven-test-reports
+          path: target/surefire-reports/
+          if-no-files-found: warn
       - name: Upload the application JAR
         uses: actions/upload-artifact@v7
         with:
@@ -27,17 +34,28 @@ jobs:
           if-no-files-found: error
 
   build-image:
-    if: github.event_name == 'pull_request'
     needs: verify
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - name: Verify the Docker build
-        run: docker build --tag personal-finance-service:pr .
+      - name: Build the Docker image for E2E
+        run: docker build --tag personal-finance-service:e2e .
+      - name: Run the container E2E test
+        shell: bash
+        run: |
+          mkdir -p target/e2e
+          python3 scripts/test-container.py personal-finance-service:e2e 2>&1 | tee target/e2e/container.log
+      - name: Upload container E2E report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: container-e2e-report
+          path: target/e2e/container.log
+          if-no-files-found: warn
 
   publish-image:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: verify
+    needs: build-image
     runs-on: ubuntu-latest
     permissions:
       contents: read
