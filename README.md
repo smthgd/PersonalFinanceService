@@ -74,6 +74,19 @@ docker pull "$image"
 docker run --rm -it --mount type=volume,source=personal-finance-data,target=/data "$image"
 ```
 
+## Деплой через Ansible
+
+[Playbook](ansible/deploy.yml) разворачивает публичный образ GHCR по digest на Linux-сервере с Docker Engine, Python 3 и доступом по SSH. Пользователю деплоя нужен доступ к Docker. Добавьте проверенный ключ хоста в `known_hosts` на управляющей машине.
+
+```sh
+ansible-galaxy collection install -r ansible/requirements.yml
+ansible-playbook -i ansible/inventory.yml ansible/deploy.yml --private-key "$DEPLOY_KEY_FILE"
+```
+
+Перед запуском задайте в окружении `DEPLOY_HOST` и `DEPLOY_USER` из защищённого хранилища. `DEPLOY_KEY_FILE` указывает на локальный файл ключа. В `FINANCE_IMAGE` передайте ссылку вида `ghcr.io/smthgd/personalfinanceservice@sha256:…` из успешной публикации. Inventory читает параметры при запуске. Для публичного образа GHCR серверу достаточно анонимного доступа к Registry.
+
+Playbook запускает контейнер в режиме `serve`, проверяет `http://127.0.0.1:18080/health` на сервере и сохраняет кошельки в томе `personal-finance-data`. Повторный запуск с тем же digest должен дать `changed=0`. Для проверки на общей ВМ имена контейнера и тома, а также порт можно переопределить через `-e` (`finance_container`, `finance_volume`, `finance_host_port`).
+
 ## Как пользоваться
 
 1. Введите `register`, затем логин и пароль, каждый на отдельной строке.

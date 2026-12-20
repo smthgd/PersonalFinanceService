@@ -1,0 +1,46 @@
+---
+- name: Deploy Personal Finance Service
+  hosts: finance
+  gather_facts: false
+  vars:
+    finance_image: "{{ lookup('ansible.builtin.env', 'FINANCE_IMAGE', default=undef()) }}"
+    finance_container: personal-finance-service
+    finance_volume: personal-finance-data
+    finance_host_port: 18080
+  tasks:
+    - name: Require an immutable GHCR image reference
+      ansible.builtin.assert:
+        that:
+          - finance_image is match('^ghcr\.io/smthgd/personalfinanceservice@sha256:[0-9a-f]{64}$')
+        quiet: true
+        fail_msg: Set FINANCE_IMAGE to the published GHCR image reference with its SHA-256 digest.
+
+    - name: Ensure the wallet volume exists
+      community.docker.docker_volume:
+        name: "{{ finance_volume }}"
+        state: present
+
+    - name: Run the published image
+      community.docker.docker_container:
+        name: "{{ finance_container }}"
+        image: "{{ finance_image }}"
+        pull: missing
+        state: started
+        restart_policy: unless-stopped
+        command:
+          - serve
+        published_ports:
+          - "127.0.0.1:{{ finance_host_port }}:8080"
+        volumes:
+          - "{{ finance_volume }}:/data"
+
+    - name: Wait for the deployed application to report UP
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ finance_host_port }}/health"
+        status_code: 200
+        return_content: true
+        use_proxy: false
+      register: finance_health
+      until: finance_health.status == 200 and (finance_health.json | default({})).get('status') == 'UP'
+      retries: 15
+      delay: 2
