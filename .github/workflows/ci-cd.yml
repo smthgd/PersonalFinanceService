@@ -74,10 +74,11 @@ jobs:
           distribution: temurin
           java-version: '26'
           cache: maven
+          cache-dependency-path: |
+            pom.xml
+            scripts/generate-sbom.sh
       - name: Generate the Maven SBOM
-        run: |
-          mvn --batch-mode --no-transfer-progress org.cyclonedx:cyclonedx-maven-plugin:2.9.1:makeBom \
-            -DincludeTestScope=true -DoutputFormat=json
+        run: bash scripts/generate-sbom.sh
       - name: Scan the dependency graph with Trivy
         run: |
           mkdir -p target/security
