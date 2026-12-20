@@ -226,3 +226,41 @@ jobs:
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           echo "image=${IMAGE_TAG%:*}@$digest" >> "$GITHUB_OUTPUT"
           echo "Published $IMAGE_TAG with digest $digest"
+
+  deploy:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: publish-image
+    runs-on: ubuntu-latest
+    environment: production
+    concurrency:
+      group: personal-finance-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install Ansible and the Docker collection
+        run: |
+          python -m pip install ansible-core==2.19.15
+          ansible-galaxy collection install -r ansible/requirements.yml
+      - name: Connect the runner to the deployment network
+        uses: tailscale/github-action@v4
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:finance-ci
+      - name: Deploy by digest and verify idempotency
+        shell: bash
+        env:
+          FINANCE_IMAGE: ${{ needs.publish-image.outputs.image }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: bash scripts/deploy.sh

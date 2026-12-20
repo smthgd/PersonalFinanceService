@@ -87,6 +87,25 @@ ansible-playbook -i ansible/inventory.yml ansible/deploy.yml --private-key "$DEP
 
 Playbook запускает контейнер в режиме `serve`, проверяет `http://127.0.0.1:18080/health` на сервере и сохраняет кошельки в томе `personal-finance-data`. Повторный запуск с тем же digest должен дать `changed=0`. Для проверки на общей ВМ имена контейнера и тома, а также порт можно переопределить через `-e` (`finance_container`, `finance_volume`, `finance_host_port`).
 
+### Автоматический деплой из GitHub Actions
+
+При push в `main` джоба `deploy` получает digest из успешной публикации. Она подключает GitHub-hosted runner к частной сети Tailscale, запускает Ansible по SSH и повторяет playbook с тем же digest. Джоба завершится ошибкой, если сервер не ответит на `/health` или повторный запуск покажет изменения. Результат виден в журнале джобы и в сводке запуска.
+
+Для подключения ВМ Multipass к CI:
+
+1. Подключите ВМ к Tailscale с тегом `tag:finance-server`. Разрешите узлам с тегом `tag:finance-ci` доступ к ней на TCP 22. Для соединения используется обычный OpenSSH на ВМ. Порт приложения 18080 остаётся на loopback сервера.
+2. Создайте в Tailscale федеративное удостоверение для GitHub Actions. Ограничьте его репозиторием `smthgd/PersonalFinanceService`, окружением `production` и тегом `tag:finance-ci`. Дайте право создавать ключи для узлов с этим тегом. [Настройка Tailscale GitHub Action](https://tailscale.com/docs/integrations/github/github-action).
+3. Создайте в GitHub окружение `production` и разрешите деплой из ветки `main`. Добавьте в **Environment secrets** параметры из таблицы.
+
+| Secret | Значение |
+| --- | --- |
+| `TS_OAUTH_CLIENT_ID` | Client ID федеративного удостоверения Tailscale. |
+| `TS_AUDIENCE` | Audience, указанный для этого удостоверения. |
+| `DEPLOY_HOST` | IP-адрес ВМ в Tailscale или её DNS-имя в этой сети. |
+| `DEPLOY_USER` | Пользователь ВМ с доступом к Docker. |
+| `DEPLOY_SSH_KEY` | Приватный ключ для CI. Установите соответствующий публичный ключ в `authorized_keys` пользователя ВМ. |
+| `DEPLOY_KNOWN_HOSTS` | Проверенная строка OpenSSH `known_hosts` для того же адреса и ключа хоста ВМ. |
+
 ## Как пользоваться
 
 1. Введите `register`, затем логин и пароль, каждый на отдельной строке.
