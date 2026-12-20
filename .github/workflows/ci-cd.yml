@@ -129,30 +129,8 @@ jobs:
   build-image:
     needs: [verify, sast, sca, secret-scan]
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-      - name: Build the Docker image for E2E
-        run: docker build --tag personal-finance-service:e2e .
-      - name: Run the container E2E test
-        shell: bash
-        run: |
-          mkdir -p target/e2e
-          python3 scripts/test-container.py personal-finance-service:e2e 2>&1 | tee target/e2e/container.log
-      - name: Upload container E2E report
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: container-e2e-report
-          path: target/e2e/container.log
-          if-no-files-found: warn
-
-  publish-image:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: build-image
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
+    outputs:
+      tag: ${{ steps.metadata.outputs.tags }}
     steps:
       - uses: actions/checkout@v6
       - name: Set up QEMU
@@ -161,23 +139,90 @@ jobs:
           platforms: arm64
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
-      - name: Sign in to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Generate the image tag and labels
         id: metadata
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}
           tags: type=sha,format=short
-      - name: Build and push the image
+      - name: Build the multi-platform OCI archive
         uses: docker/build-push-action@v7
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          push: true
+          outputs: type=oci,dest=${{ runner.temp }}/finance-image.oci.tar
+          provenance: false
           tags: ${{ steps.metadata.outputs.tags }}
           labels: ${{ steps.metadata.outputs.labels }}
+      - name: Install Skopeo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+      - name: Test both platforms from the OCI archive
+        shell: bash
+        run: |
+          mkdir -p target/e2e
+          for arch in amd64 arm64; do
+            tag="personal-finance-service:e2e-$arch"
+            archive="$RUNNER_TEMP/finance-$arch.docker.tar"
+            skopeo --override-os linux --override-arch "$arch" copy \
+              "oci-archive:$RUNNER_TEMP/finance-image.oci.tar" "docker-archive:$archive:$tag"
+            docker load --input "$archive"
+            rm "$archive"
+            DOCKER_DEFAULT_PLATFORM="linux/$arch" \
+              python3 scripts/test-container.py "$tag" 2>&1 | tee "target/e2e/$arch.log"
+          done
+      - name: Upload container E2E reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: container-e2e-report
+          path: target/e2e/*.log
+          if-no-files-found: warn
+      - name: Upload the tested OCI archive
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: finance-oci-image
+          path: ${{ runner.temp }}/finance-image.oci.tar
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  publish-image:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build-image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.publish.outputs.image }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: finance-oci-image
+          path: ${{ runner.temp }}
+      - name: Install Skopeo
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+      - name: Publish the tested archive to GHCR
+        id: publish
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE_TAG: ${{ needs.build-image.outputs.tag }}
+        run: |
+          auth_dir="$(mktemp -d "$RUNNER_TEMP/registry-auth.XXXXXX")"
+          auth_file="$auth_dir/auth.json"
+          trap 'rm -rf "$auth_dir"' EXIT
+          printf '%s' "$GHCR_TOKEN" | skopeo login --authfile "$auth_file" \
+            --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          skopeo copy --all --preserve-digests --dest-authfile "$auth_file" \
+            --digestfile "$RUNNER_TEMP/finance-image.digest" \
+            "oci-archive:$RUNNER_TEMP/finance-image.oci.tar" "docker://$IMAGE_TAG"
+          digest="$(cat "$RUNNER_TEMP/finance-image.digest")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "image=${IMAGE_TAG%:*}@$digest" >> "$GITHUB_OUTPUT"
+          echo "Published $IMAGE_TAG with digest $digest"
