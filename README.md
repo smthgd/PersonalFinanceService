@@ -94,7 +94,7 @@ Playbook запускает контейнер в режиме `serve`, пров
 Для подключения ВМ Multipass к CI:
 
 1. Подключите ВМ к Tailscale с тегом `tag:finance-server`. Разрешите узлам с тегом `tag:finance-ci` доступ к ней на TCP 22. Для соединения используется обычный OpenSSH на ВМ. Порт приложения 18080 остаётся на loopback сервера.
-2. Создайте в Tailscale федеративное удостоверение для GitHub Actions. Ограничьте его репозиторием `smthgd/PersonalFinanceService`, окружением `production` и тегом `tag:finance-ci`. Дайте право создавать ключи для узлов с этим тегом. [Настройка Tailscale GitHub Action](https://tailscale.com/docs/integrations/github/github-action).
+2. Создайте в Tailscale федеративное удостоверение для GitHub Actions. Ограничьте его репозиторием `smthgd/PersonalFinanceService`, окружением `production` и тегом `tag:finance-ci`. В поле Subject укажите `repo:smthgd@113118270/PersonalFinanceService@1471918978:environment:production`. Дайте право создавать ключи для узлов с этим тегом. [Настройка Tailscale GitHub Action](https://tailscale.com/docs/integrations/github/github-action).
 3. Создайте в GitHub окружение `production` и разрешите деплой из ветки `main`. Добавьте в **Environment secrets** параметры из таблицы.
 
 | Secret | Значение |
